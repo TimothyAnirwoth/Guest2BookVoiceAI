@@ -36,7 +36,7 @@ def test_inbound_voice_returns_conversation_relay_twiml() -> None:
         app.dependency_overrides.clear()
 
     assert response.status_code == 200
-    assert response.headers["content-type"].startswith("application/xml")
+    assert response.headers["content-type"].startswith("text/xml")
     assert "wss://voice.example.test/ws/voice" in response.text
 
 
