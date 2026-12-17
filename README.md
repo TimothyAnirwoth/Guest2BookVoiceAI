@@ -42,9 +42,10 @@ Implemented on the current feature branch:
 - Groq streaming conversation service with bounded per-call history and interruption cancellation.
 - Initial deterministic retrieval over a small set of approved K Hotels facts.
 - Validated post-call enquiry extraction and staff handoff preparation.
+- Transactional PostgreSQL persistence for calls, enquiries and handoff cases, with a private schema migration.
 - Automated unit tests and GitHub Actions lint/test checks.
 
-Not yet complete: durable Supabase persistence, delivery of handoff cases to staff, live availability/PMS integration, and a real Twilio phone test. The current knowledge retriever is lexical rather than semantic; it must not be treated as a complete hotel knowledge base.
+Not yet complete: provisioning and migrating the dedicated Supabase project, delivery of handoff cases to staff, live availability/PMS integration, and a real Twilio phone test. The current knowledge retriever is lexical rather than semantic; it must not be treated as a complete hotel knowledge base.
 
 ## Local setup
 
