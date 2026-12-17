@@ -122,3 +122,25 @@ Acceptance criteria:
 - measured first-response latency is recorded.
 
 Only after this works should we add hotel knowledge and lead capture.
+
+
+## 10. Current implementation state
+
+The current feature branch implements the first backend slices, with these explicit boundaries:
+
+- The FastAPI voice route returns TwiML for a secure ConversationRelay WebSocket.
+- The WebSocket adapter streams Groq responses, keeps bounded call-local turn history and cancels an active response when a caller interrupts.
+- A deterministic lexical retriever exposes only the initial K Hotels project-approved facts: reservations contact details, website, dining overview and Linora Spa. It is not semantic RAG and does not contain room rates, live availability, policies, menus or opening hours.
+- Groq performs one structured enquiry extraction after the call session ends. The result is validated against the enquiry schema; the AI outcome is limited to `enquiry` or `reservation_request`.
+- When required, a staff handoff payload is prepared from the extracted details. It is not yet delivered to staff or persisted.
+- Call outcomes are currently emitted as privacy-conscious operational log metadata. Guest contact details and the full transcript are not written to logs.
+
+The following are intentionally not complete yet:
+
+1. Durable call/enquiry/knowledge storage in a dedicated Supabase project.
+2. Staff notification or an actual Twilio transfer workflow.
+3. Authoritative live availability/rate lookup and PMS handoff.
+4. Real phone-call validation with Twilio credentials and a public HTTPS deployment.
+5. Semantic retrieval, source-document ingestion and hotel-side knowledge approval tooling.
+
+Do not describe a request as booked or handed to a staff member until a real authorised system action confirms that transition.
