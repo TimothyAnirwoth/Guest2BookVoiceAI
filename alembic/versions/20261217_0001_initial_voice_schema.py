@@ -13,21 +13,27 @@ depends_on = None
 
 
 def upgrade() -> None:
+    op.execute("CREATE SCHEMA IF NOT EXISTS voice")
+
     op.execute(
         """
-        CREATE SCHEMA IF NOT EXISTS voice;
-
         CREATE TABLE voice.properties (
             id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
             slug text NOT NULL UNIQUE,
             display_name text NOT NULL,
             created_at timestamptz NOT NULL DEFAULT now()
-        );
-
+        )
+        """
+    )
+    op.execute(
+        """
         INSERT INTO voice.properties (slug, display_name)
         VALUES ('k-hotels', 'K Hotels')
-        ON CONFLICT (slug) DO UPDATE SET display_name = EXCLUDED.display_name;
-
+        ON CONFLICT (slug) DO UPDATE SET display_name = EXCLUDED.display_name
+        """
+    )
+    op.execute(
+        """
         CREATE TABLE voice.calls (
             id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
             property_id uuid NOT NULL REFERENCES voice.properties(id),
@@ -41,8 +47,11 @@ def upgrade() -> None:
             created_at timestamptz NOT NULL DEFAULT now(),
             updated_at timestamptz NOT NULL DEFAULT now(),
             CHECK (ended_at IS NULL OR ended_at >= started_at)
-        );
-
+        )
+        """
+    )
+    op.execute(
+        """
         CREATE TABLE voice.enquiries (
             id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
             property_id uuid NOT NULL REFERENCES voice.properties(id),
@@ -71,8 +80,11 @@ def upgrade() -> None:
             created_at timestamptz NOT NULL DEFAULT now(),
             updated_at timestamptz NOT NULL DEFAULT now(),
             CHECK (check_in IS NULL OR check_out IS NULL OR check_out > check_in)
-        );
-
+        )
+        """
+    )
+    op.execute(
+        """
         CREATE TABLE voice.handoff_cases (
             id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
             property_id uuid NOT NULL REFERENCES voice.properties(id),
@@ -87,15 +99,20 @@ def upgrade() -> None:
                 CHECK (status IN ('prepared', 'pending', 'assigned', 'resolved', 'cancelled')),
             created_at timestamptz NOT NULL DEFAULT now(),
             updated_at timestamptz NOT NULL DEFAULT now()
-        );
-
-        CREATE INDEX calls_property_started_idx
-            ON voice.calls (property_id, started_at DESC);
-        CREATE INDEX enquiries_property_status_created_idx
-            ON voice.enquiries (property_id, status, created_at DESC);
-        CREATE INDEX handoffs_property_status_created_idx
-            ON voice.handoff_cases (property_id, status, created_at DESC);
+        )
         """
+    )
+    op.execute(
+        "CREATE INDEX calls_property_started_idx "
+        "ON voice.calls (property_id, started_at DESC)"
+    )
+    op.execute(
+        "CREATE INDEX enquiries_property_status_created_idx "
+        "ON voice.enquiries (property_id, status, created_at DESC)"
+    )
+    op.execute(
+        "CREATE INDEX handoffs_property_status_created_idx "
+        "ON voice.handoff_cases (property_id, status, created_at DESC)"
     )
 
 
