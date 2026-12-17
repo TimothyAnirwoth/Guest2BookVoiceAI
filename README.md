@@ -36,7 +36,15 @@ See [docs/architecture.md](docs/architecture.md) for boundaries and decisions.
 
 ## Development status
 
-The repository currently contains the project and architecture foundation. The first implementation milestone is a real inbound call reaching the backend and completing a short, reliable English conversation.
+Implemented on the current feature branch:
+
+- FastAPI inbound voice endpoint and ConversationRelay WebSocket adapter.
+- Groq streaming conversation service with bounded per-call history and interruption cancellation.
+- Initial deterministic retrieval over a small set of approved K Hotels facts.
+- Validated post-call enquiry extraction and staff handoff preparation.
+- Automated unit tests and GitHub Actions lint/test checks.
+
+Not yet complete: durable Supabase persistence, delivery of handoff cases to staff, live availability/PMS integration, and a real Twilio phone test. The current knowledge retriever is lexical rather than semantic; it must not be treated as a complete hotel knowledge base.
 
 ## Local setup
 
