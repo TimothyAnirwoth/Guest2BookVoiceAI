@@ -1,6 +1,5 @@
 from app.knowledge.models import KnowledgeRecord
 
-
 K_HOTELS_KNOWLEDGE: tuple[KnowledgeRecord, ...] = (
     KnowledgeRecord(
         id="contact-phone",
