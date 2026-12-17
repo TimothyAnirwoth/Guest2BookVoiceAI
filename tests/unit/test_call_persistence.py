@@ -90,7 +90,10 @@ async def test_complete_call_persists_enquiry_and_optional_handoff_atomically():
     enquiry_query, enquiry_args = pool.connection.fetchrow_calls[1]
     assert "INSERT INTO voice.enquiries" in enquiry_query
     assert enquiry_args[-2:] == ("reservation_request", "reservation_requested")
-    assert any("INSERT INTO voice.handoff_cases" in query for query, _ in pool.connection.execute_calls)
+    assert any(
+        "INSERT INTO voice.handoff_cases" in query
+        for query, _ in pool.connection.execute_calls
+    )
 
 
 @pytest.mark.asyncio
