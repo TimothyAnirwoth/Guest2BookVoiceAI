@@ -43,9 +43,11 @@ Implemented on the current feature branch:
 - Initial deterministic retrieval over a small set of approved K Hotels facts.
 - Validated post-call enquiry extraction and staff handoff preparation.
 - Transactional PostgreSQL persistence for calls, enquiries and handoff cases, using SQLAlchemy and Alembic.
+- Dedicated Neon PostgreSQL 17 project provisioned in Frankfurt; initial `voice` schema and Alembic version marker applied and verified.
+- A schema-scoped `guest2bookvoiceai_app` runtime role created and its database permissions verified.
 - Automated unit tests and GitHub Actions lint/test checks.
 
-Not yet complete: provisioning the dedicated Neon database and applying the Alembic migration, delivery of handoff cases to staff, live availability/PMS integration, and a real Twilio phone test. The current knowledge retriever is lexical rather than semantic; it must not be treated as a complete hotel knowledge base.
+Not yet complete: local SQLAlchemy connection verification, secure deployment environment configuration, delivery of handoff cases to staff, live availability/PMS integration, and a real Twilio phone test. The current knowledge retriever is lexical rather than semantic; it must not be treated as a complete hotel knowledge base.
 
 ## Local setup
 
