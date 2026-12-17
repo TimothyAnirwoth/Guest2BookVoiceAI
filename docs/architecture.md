@@ -10,7 +10,7 @@
 | Product shape | Modular monolith | One deployable Python service with explicit internal boundaries. |
 | Voice channel | Twilio Voice + ConversationRelay | Managed speech recognition/synthesis; no raw-audio pipeline in the first release. |
 | Agent runtime | LangGraph + Groq | Keep hospitality logic and tool permissions under application control. |
-| Persistence | Supabase | Calls, enquiry records, knowledge and handoff outcomes. |
+| Persistence | Neon PostgreSQL + SQLAlchemy + Alembic | Calls, enquiry records and handoff outcomes; provider-managed PostgreSQL with application-owned schema and access logic. |
 
 ## 2. Runtime flow
 
@@ -35,7 +35,7 @@
 - **Knowledge service:** retrieves only approved, property-scoped facts. Unknown or low-confidence facts produce clarification or handoff, never invention.
 - **Enquiry service:** validates and stores structured guest requirements. It cannot mark a request as confirmed.
 - **Handoff service:** creates a staff-ready case with caller details, intent, collected requirements, unresolved questions and escalation reason.
-- **Persistence layer:** repositories for calls, enquiries, knowledge and handoff events.
+- **Persistence layer:** SQLAlchemy async sessions and repositories for calls, enquiries and handoff events.
 - **Observability/evaluation:** structured logs, timing, error categories and testable conversation outcomes. Avoid logging secrets or unnecessary personal data.
 
 ## 4. Hybrid autonomy contract
@@ -138,7 +138,7 @@ The current feature branch implements the first backend slices, with these expli
 
 The following are intentionally not complete yet:
 
-1. Provisioning and applying the migration to the dedicated Voice AI Supabase project.
+1. Provisioning the dedicated Neon database and applying the initial Alembic migration.
 2. Staff notification or an actual Twilio transfer workflow.
 3. Authoritative live availability/rate lookup and PMS handoff.
 4. Real phone-call validation with Twilio credentials and a public HTTPS deployment.
@@ -149,10 +149,10 @@ Do not describe a request as booked or handed to a staff member until a real aut
 
 ## 11. Persistence implementation
 
-The application uses a server-side PostgreSQL connection to a dedicated Supabase project. A bounded async connection pool is owned by the FastAPI lifespan and a private voice schema stores calls, enquiries and handoff cases.
+The application uses a server-side SQLAlchemy async engine connected to a dedicated Neon PostgreSQL database. A bounded connection pool and async session factory are owned by the FastAPI lifespan; the private `voice` schema stores calls, enquiries and handoff cases. Alembic owns versioned schema migrations.
 
 The first persistence slice deliberately does not retain full conversation transcripts or caller-ID numbers. Guest contact details are stored only when extracted from information the caller voluntarily provides. Call outcome and handoff writes run in one database transaction. A call SID and one-enquiry-per-call constraint make retries idempotent, and duplicate extraction cannot overwrite terminal staff outcomes.
 
 The database URL is a server-only secret. Prefer the direct connection or Supavisor session pooler (port 5432) for this long-running FastAPI service; do not use the transaction pooler for the persistent connection pool. The private schema is not intended for public Data API access. All tables have RLS enabled and public/anonymous/authenticated grants revoked.
 
-The migration is committed at supabase/migrations/20261217000100_create_voice_persistence.sql and must be applied only to the new, dedicated Voice AI Supabase project.
+The initial migration is committed under `alembic/versions/` and must be applied only to the dedicated Voice AI Neon database. Set `DATABASE_URL` locally and in the deployment environment; never commit credentials.
