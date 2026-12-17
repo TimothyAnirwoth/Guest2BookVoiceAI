@@ -8,6 +8,7 @@ from twilio.twiml.voice_response import Connect, VoiceResponse
 from app.agent.conversation import GroqConversationService
 from app.core.config import Settings, get_settings
 from app.enquiries.extractor import GroqEnquiryExtractor
+from app.handoff.service import prepare_handoff
 from app.knowledge.repository import VerifiedKnowledgeRepository
 
 logger = logging.getLogger(__name__)
@@ -150,6 +151,7 @@ async def handle_conversation_relay(
             extractor = GroqEnquiryExtractor(settings)
             try:
                 outcome = await extractor.extract(history)
+                handoff = prepare_handoff(outcome, call_sid)
                 logger.info(
                     "Call outcome extracted",
                     extra={
@@ -161,6 +163,15 @@ async def handle_conversation_relay(
                         "confidence": outcome.confidence,
                     },
                 )
+                if handoff:
+                    logger.info(
+                        "Staff handoff prepared",
+                        extra={
+                            "call_sid": call_sid,
+                            "intent": handoff.intent.value,
+                            "missing_information": handoff.missing_information,
+                        },
+                    )
             except Exception:
                 logger.exception(
                     "Post-call enquiry extraction failed",
