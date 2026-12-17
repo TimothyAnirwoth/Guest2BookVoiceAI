@@ -146,7 +146,9 @@ class CallPersistenceRepository:
                             confidence = EXCLUDED.confidence,
                             outcome = EXCLUDED.outcome,
                             status = CASE
-                                WHEN voice.enquiries.status IN (\n                                    'confirmed', 'declined', 'cancelled'\n                                )
+                                WHEN voice.enquiries.status IN (
+                                    'confirmed', 'declined', 'cancelled'
+                                )
                                     THEN voice.enquiries.status
                                 ELSE EXCLUDED.status
                             END,
@@ -159,7 +161,9 @@ class CallPersistenceRepository:
                         "call_id": call["id"],
                         "guest_full_name": extraction.guest.full_name,
                         "guest_phone": extraction.guest.phone,
-                        "guest_email": (\n                            str(extraction.guest.email) if extraction.guest.email else None\n                        ),
+                        "guest_email": (
+                            str(extraction.guest.email) if extraction.guest.email else None
+                        ),
                         "intent": extraction.intent.value,
                         "check_in": extraction.stay.check_in,
                         "check_out": extraction.stay.check_out,
