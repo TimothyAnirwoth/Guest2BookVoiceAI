@@ -1,3 +1,4 @@
+# ruff: noqa: I001 -- Alembic's generated directory shadows the installed package name.
 from logging.config import fileConfig
 
 from sqlalchemy import pool
