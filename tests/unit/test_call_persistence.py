@@ -17,6 +17,9 @@ class FakeTransaction:
 
 
 class FakeConnection:
+    def transaction(self):
+        return FakeTransaction()
+
     def __init__(self):
         self.call_id = uuid4()
         self.property_id = uuid4()
