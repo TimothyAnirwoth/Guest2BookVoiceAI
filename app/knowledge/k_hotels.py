@@ -7,7 +7,9 @@ K_HOTELS_KNOWLEDGE: tuple[KnowledgeRecord, ...] = (
         title="Reservations phone number",
         content="K Hotels reservations contact number is +256 777 846 000.",
         category="contact",
-        keywords=frozenset({"phone", "telephone", "call", "number", "contact", "reservation", "booking"}),
+        keywords=frozenset(
+            {"phone", "telephone", "call", "number", "contact", "reservation", "booking"}
+        ),
         source_label="K Hotels project-approved contact details",
     ),
     KnowledgeRecord(
@@ -36,7 +38,9 @@ K_HOTELS_KNOWLEDGE: tuple[KnowledgeRecord, ...] = (
             "prices or the name of the third restaurant."
         ),
         category="dining",
-        keywords=frozenset({"restaurant", "restaurants", "dining", "food", "eat", "kurries", "rooftop"}),
+        keywords=frozenset(
+            {"restaurant", "restaurants", "dining", "food", "eat", "kurries", "rooftop"}
+        ),
         source_label="K Hotels project-approved property information",
     ),
     KnowledgeRecord(
