@@ -132,15 +132,27 @@ The current feature branch implements the first backend slices, with these expli
 - The WebSocket adapter streams Groq responses, keeps bounded call-local turn history and cancels an active response when a caller interrupts.
 - A deterministic lexical retriever exposes only the initial K Hotels project-approved facts: reservations contact details, website, dining overview and Linora Spa. It is not semantic RAG and does not contain room rates, live availability, policies, menus or opening hours.
 - Groq performs one structured enquiry extraction after the call session ends. The result is validated against the enquiry schema; the AI outcome is limited to `enquiry` or `reservation_request`.
-- When required, a staff handoff payload is prepared from the extracted details. It is not yet delivered to staff or persisted.
-- Call outcomes are currently emitted as privacy-conscious operational log metadata. Guest contact details and the full transcript are not written to logs.
+- When required, a staff handoff payload is prepared from the extracted details.
+- When a dedicated database is configured, the call is registered at session setup and its validated extraction, enquiry and optional handoff are persisted in one transaction at disconnect.
+- Full transcripts and raw caller-ID numbers are not retained by the persistence layer.
 
 The following are intentionally not complete yet:
 
-1. Durable call/enquiry/knowledge storage in a dedicated Supabase project.
+1. Provisioning and applying the migration to the dedicated Voice AI Supabase project.
 2. Staff notification or an actual Twilio transfer workflow.
 3. Authoritative live availability/rate lookup and PMS handoff.
 4. Real phone-call validation with Twilio credentials and a public HTTPS deployment.
 5. Semantic retrieval, source-document ingestion and hotel-side knowledge approval tooling.
 
 Do not describe a request as booked or handed to a staff member until a real authorised system action confirms that transition.
+
+
+## 11. Persistence implementation
+
+The application uses a server-side PostgreSQL connection to a dedicated Supabase project. A bounded async connection pool is owned by the FastAPI lifespan and a private voice schema stores calls, enquiries and handoff cases.
+
+The first persistence slice deliberately does not retain full conversation transcripts or caller-ID numbers. Guest contact details are stored only when extracted from information the caller voluntarily provides. Call outcome and handoff writes run in one database transaction. A call SID and one-enquiry-per-call constraint make retries idempotent, and duplicate extraction cannot overwrite terminal staff outcomes.
+
+The database URL is a server-only secret. Prefer the direct connection or Supavisor session pooler (port 5432) for this long-running FastAPI service; do not use the transaction pooler for the persistent connection pool. The private schema is not intended for public Data API access. All tables have RLS enabled and public/anonymous/authenticated grants revoked.
+
+The migration is committed at supabase/migrations/20261217000100_create_voice_persistence.sql and must be applied only to the new, dedicated Voice AI Supabase project.
