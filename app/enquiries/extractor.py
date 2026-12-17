@@ -3,7 +3,6 @@ from typing import Any
 from app.core.config import Settings
 from app.schemas.enquiry import EnquiryExtraction
 
-
 EXTRACTION_PROMPT = """You extract structured hospitality enquiry details from a completed
 telephone conversation with a hotel receptionist.
 
