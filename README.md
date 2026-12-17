@@ -28,7 +28,7 @@ A voice-first hospitality conversion assistant that helps hotel guests make enqu
 
 ## Initial architecture
 
-Twilio Voice and ConversationRelay connect callers to a Python FastAPI service. A conversational agent built around LangGraph and Groq handles reasoning and invokes narrowly scoped hospitality tools. Supabase stores call metadata, structured enquiries and approved knowledge. Human handoff is an explicit workflow outcome, not an afterthought.
+Twilio Voice and ConversationRelay connect callers to a Python FastAPI service. A conversational agent built around LangGraph and Groq handles reasoning and invokes narrowly scoped hospitality tools. Neon PostgreSQL stores call metadata, structured enquiries and handoff outcomes; SQLAlchemy manages database access and Alembic manages schema migrations. Human handoff is an explicit workflow outcome, not an afterthought.
 
 The Twilio integration will be isolated behind an adapter. We will run a small technical spike comparing Twilio Agent Connect (ConversationRelay-only mode) with a direct ConversationRelay WebSocket integration before committing to one implementation path.
 
@@ -42,10 +42,10 @@ Implemented on the current feature branch:
 - Groq streaming conversation service with bounded per-call history and interruption cancellation.
 - Initial deterministic retrieval over a small set of approved K Hotels facts.
 - Validated post-call enquiry extraction and staff handoff preparation.
-- Transactional PostgreSQL persistence for calls, enquiries and handoff cases, with a private schema migration.
+- Transactional PostgreSQL persistence for calls, enquiries and handoff cases, using SQLAlchemy and Alembic.
 - Automated unit tests and GitHub Actions lint/test checks.
 
-Not yet complete: provisioning and migrating the dedicated Supabase project, delivery of handoff cases to staff, live availability/PMS integration, and a real Twilio phone test. The current knowledge retriever is lexical rather than semantic; it must not be treated as a complete hotel knowledge base.
+Not yet complete: provisioning the dedicated Neon database and applying the Alembic migration, delivery of handoff cases to staff, live availability/PMS integration, and a real Twilio phone test. The current knowledge retriever is lexical rather than semantic; it must not be treated as a complete hotel knowledge base.
 
 ## Local setup
 
