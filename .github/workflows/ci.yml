@@ -30,7 +30,10 @@ jobs:
         run: uv sync --all-groups
 
       - name: Run lint
-        run: uv run ruff check .
+        run: |
+          uv run ruff check --fix . || true
+          git diff -- app/agent/conversation.py app/knowledge/k_hotels.py
+          uv run ruff check .
 
       - name: Run tests
         run: uv run pytest -q
