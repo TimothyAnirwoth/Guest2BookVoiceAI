@@ -1,8 +1,6 @@
 from collections.abc import AsyncIterator
 from typing import Any
 
-from app.core.config import Settings
-
 
 SYSTEM_PROMPT = """You are the English-speaking telephone receptionist for K Hotels.
 
@@ -39,7 +37,7 @@ politely steer the caller back to how you can help with their hotel enquiry."""
 class GroqConversationService:
     """Streams concise assistant replies while keeping model access injectable."""
 
-    def __init__(self, settings: Settings, client: Any | None = None) -> None:
+    def __init__(self, settings: Any, client: Any | None = None) -> None:
         self.model = settings.groq_model
         self.max_completion_tokens = settings.voice_response_max_tokens
         self.temperature = settings.voice_temperature
