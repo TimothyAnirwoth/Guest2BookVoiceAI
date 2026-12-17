@@ -1,5 +1,4 @@
 import json
-from typing import Any
 from uuid import UUID
 
 from sqlalchemy import text
@@ -147,7 +146,7 @@ class CallPersistenceRepository:
                             confidence = EXCLUDED.confidence,
                             outcome = EXCLUDED.outcome,
                             status = CASE
-                                WHEN voice.enquiries.status IN ('confirmed', 'declined', 'cancelled')
+                                WHEN voice.enquiries.status IN (\n                                    'confirmed', 'declined', 'cancelled'\n                                )
                                     THEN voice.enquiries.status
                                 ELSE EXCLUDED.status
                             END,
@@ -160,7 +159,7 @@ class CallPersistenceRepository:
                         "call_id": call["id"],
                         "guest_full_name": extraction.guest.full_name,
                         "guest_phone": extraction.guest.phone,
-                        "guest_email": str(extraction.guest.email) if extraction.guest.email else None,
+                        "guest_email": (\n                            str(extraction.guest.email) if extraction.guest.email else None\n                        ),
                         "intent": extraction.intent.value,
                         "check_in": extraction.stay.check_in,
                         "check_out": extraction.stay.check_out,
