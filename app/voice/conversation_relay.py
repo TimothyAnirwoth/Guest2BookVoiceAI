@@ -1,7 +1,6 @@
-from urllib.parse import urlsplit
-
 from fastapi import WebSocket
 from twilio.twiml.voice_response import Connect, VoiceResponse
+from urllib.parse import urlsplit
 
 
 WELCOME_GREETING = (
