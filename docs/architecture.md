@@ -153,6 +153,6 @@ The application uses a server-side SQLAlchemy async engine connected to a dedica
 
 The first persistence slice deliberately does not retain full conversation transcripts or caller-ID numbers. Guest contact details are stored only when extracted from information the caller voluntarily provides. Call outcome and handoff writes run in one database transaction. A call SID and one-enquiry-per-call constraint make retries idempotent, and duplicate extraction cannot overwrite terminal staff outcomes.
 
-The database URL is a server-only secret. Prefer the direct connection or Supavisor session pooler (port 5432) for this long-running FastAPI service; do not use the transaction pooler for the persistent connection pool. The private schema is not intended for public Data API access. All tables have RLS enabled and public/anonymous/authenticated grants revoked.
+The database URL is a server-only secret. Use the connection type recommended by Neon for a persistent FastAPI service, and keep the database credentials out of source control. The `voice` schema is not exposed through a public API. Before production, use a dedicated least-privilege database role for the application rather than the Neon project owner credentials.
 
 The initial migration is committed under `alembic/versions/` and must be applied only to the dedicated Voice AI Neon database. Set `DATABASE_URL` locally and in the deployment environment; never commit credentials.
