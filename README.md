@@ -28,7 +28,7 @@ A voice-first hospitality conversion assistant that helps hotel guests make enqu
 
 ## Initial architecture
 
-Twilio Voice and ConversationRelay connect callers to a Python FastAPI service. A conversational agent built around LangGraph and Groq handles reasoning and invokes narrowly scoped hospitality tools. Supabase stores call metadata, structured enquiries and approved knowledge. Human handoff is an explicit workflow outcome, not an afterthought.
+Twilio Voice and ConversationRelay connect callers to a Python FastAPI service. A conversational agent built around LangGraph and Groq handles reasoning and invokes narrowly scoped hospitality tools. Neon PostgreSQL stores call metadata, structured enquiries and handoff outcomes; SQLAlchemy manages database access and Alembic manages schema migrations. Human handoff is an explicit workflow outcome, not an afterthought.
 
 The Twilio integration will be isolated behind an adapter. We will run a small technical spike comparing Twilio Agent Connect (ConversationRelay-only mode) with a direct ConversationRelay WebSocket integration before committing to one implementation path.
 
@@ -36,7 +36,18 @@ See [docs/architecture.md](docs/architecture.md) for boundaries and decisions.
 
 ## Development status
 
-The repository currently contains the project and architecture foundation. The first implementation milestone is a real inbound call reaching the backend and completing a short, reliable English conversation.
+Implemented on the current feature branch:
+
+- FastAPI inbound voice endpoint and ConversationRelay WebSocket adapter.
+- Groq streaming conversation service with bounded per-call history and interruption cancellation.
+- Initial deterministic retrieval over a small set of approved K Hotels facts.
+- Validated post-call enquiry extraction and staff handoff preparation.
+- Transactional PostgreSQL persistence for calls, enquiries and handoff cases, using SQLAlchemy and Alembic.
+- Dedicated Neon PostgreSQL 17 project provisioned in Frankfurt; initial `voice` schema and Alembic version marker applied and verified.
+- A schema-scoped `guest2bookvoiceai_app` runtime role created and its database permissions verified.
+- Automated unit tests and GitHub Actions lint/test checks.
+
+Not yet complete: local SQLAlchemy connection verification, secure deployment environment configuration, delivery of handoff cases to staff, live availability/PMS integration, and a real Twilio phone test. The current knowledge retriever is lexical rather than semantic; it must not be treated as a complete hotel knowledge base.
 
 ## Local setup
 
@@ -45,6 +56,8 @@ Requirements: Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 ```powershell
 uv sync
 Copy-Item .env.example .env
+# Set DATABASE_URL in .env before applying migrations.
+uv run alembic upgrade head
 uv run uvicorn app.main:app --reload
 ```
 

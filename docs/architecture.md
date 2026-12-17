@@ -10,7 +10,7 @@
 | Product shape | Modular monolith | One deployable Python service with explicit internal boundaries. |
 | Voice channel | Twilio Voice + ConversationRelay | Managed speech recognition/synthesis; no raw-audio pipeline in the first release. |
 | Agent runtime | LangGraph + Groq | Keep hospitality logic and tool permissions under application control. |
-| Persistence | Supabase | Calls, enquiry records, knowledge and handoff outcomes. |
+| Persistence | Neon PostgreSQL + SQLAlchemy + Alembic | Calls, enquiry records and handoff outcomes; provider-managed PostgreSQL with application-owned schema and access logic. |
 
 ## 2. Runtime flow
 
@@ -35,7 +35,7 @@
 - **Knowledge service:** retrieves only approved, property-scoped facts. Unknown or low-confidence facts produce clarification or handoff, never invention.
 - **Enquiry service:** validates and stores structured guest requirements. It cannot mark a request as confirmed.
 - **Handoff service:** creates a staff-ready case with caller details, intent, collected requirements, unresolved questions and escalation reason.
-- **Persistence layer:** repositories for calls, enquiries, knowledge and handoff events.
+- **Persistence layer:** SQLAlchemy async sessions and repositories for calls, enquiries and handoff events.
 - **Observability/evaluation:** structured logs, timing, error categories and testable conversation outcomes. Avoid logging secrets or unnecessary personal data.
 
 ## 4. Hybrid autonomy contract
@@ -96,7 +96,7 @@ app/
   knowledge/        # verified retrieval
   enquiries/        # qualification and request lifecycle
   handoff/          # staff escalation contract
-  persistence/      # Supabase repositories
+  persistence/      # SQLAlchemy repositories
   core/             # settings, logging, shared types
 tests/
   unit/
@@ -122,3 +122,37 @@ Acceptance criteria:
 - measured first-response latency is recorded.
 
 Only after this works should we add hotel knowledge and lead capture.
+
+
+## 10. Current implementation state
+
+The current feature branch implements the first backend slices, with these explicit boundaries:
+
+- The FastAPI voice route returns TwiML for a secure ConversationRelay WebSocket.
+- The WebSocket adapter streams Groq responses, keeps bounded call-local turn history and cancels an active response when a caller interrupts.
+- A deterministic lexical retriever exposes only the initial K Hotels project-approved facts: reservations contact details, website, dining overview and Linora Spa. It is not semantic RAG and does not contain room rates, live availability, policies, menus or opening hours.
+- Groq performs one structured enquiry extraction after the call session ends. The result is validated against the enquiry schema; the AI outcome is limited to `enquiry` or `reservation_request`.
+- When required, a staff handoff payload is prepared from the extracted details.
+- When a dedicated database is configured, the call is registered at session setup and its validated extraction, enquiry and optional handoff are persisted in one transaction at disconnect.
+- Full transcripts and raw caller-ID numbers are not retained by the persistence layer.
+
+The following are intentionally not complete yet:
+
+1. Provisioning the dedicated Neon database and applying the initial Alembic migration.
+2. Staff notification or an actual Twilio transfer workflow.
+3. Authoritative live availability/rate lookup and PMS handoff.
+4. Real phone-call validation with Twilio credentials and a public HTTPS deployment.
+5. Semantic retrieval, source-document ingestion and hotel-side knowledge approval tooling.
+
+Do not describe a request as booked or handed to a staff member until a real authorised system action confirms that transition.
+
+
+## 11. Persistence implementation
+
+The application uses a server-side SQLAlchemy async engine connected to a dedicated Neon PostgreSQL database. A bounded connection pool and async session factory are owned by the FastAPI lifespan; the private `voice` schema stores calls, enquiries and handoff cases. Alembic owns versioned schema migrations.
+
+The first persistence slice deliberately does not retain full conversation transcripts or caller-ID numbers. Guest contact details are stored only when extracted from information the caller voluntarily provides. Call outcome and handoff writes run in one database transaction. A call SID and one-enquiry-per-call constraint make retries idempotent, and duplicate extraction cannot overwrite terminal staff outcomes.
+
+The database URL is a server-only secret. Use the connection type recommended by Neon for a persistent FastAPI service, and keep the database credentials out of source control. The `voice` schema is not exposed through a public API. Before production, use a dedicated least-privilege database role for the application rather than the Neon project owner credentials.
+
+The initial migration is committed under `alembic/versions/` and must be applied only to the dedicated Voice AI Neon database. Set `DATABASE_URL` locally and in the deployment environment; never commit credentials.
