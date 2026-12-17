@@ -1,8 +1,6 @@
 from collections.abc import AsyncIterator
 from typing import Any
 
-from groq import AsyncGroq
-
 from app.core.config import Settings
 
 
@@ -47,6 +45,8 @@ class GroqConversationService:
         self.temperature = settings.voice_temperature
         self.client = client
         if self.client is None and settings.groq_api_key:
+            from groq import AsyncGroq
+
             self.client = AsyncGroq(api_key=settings.groq_api_key)
 
     async def stream_reply(
