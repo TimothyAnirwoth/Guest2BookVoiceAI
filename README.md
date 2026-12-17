@@ -54,7 +54,8 @@ Requirements: Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 ```powershell
 uv sync
 Copy-Item .env.example .env
-# Set DATABASE_URL in .env before applying migrations.\nuv run alembic upgrade head
+# Set DATABASE_URL in .env before applying migrations.
+uv run alembic upgrade head
 uv run uvicorn app.main:app --reload
 ```
 
