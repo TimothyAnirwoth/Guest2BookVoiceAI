@@ -1,4 +1,3 @@
-from contextlib import asynccontextmanager
 from uuid import uuid4
 
 import pytest
@@ -6,6 +5,24 @@ import pytest
 from app.persistence.calls import CallPersistenceRepository
 from app.schemas.enquiry import EnquiryExtraction, EnquiryIntent
 from app.schemas.handoff import HandoffCase
+
+
+class FakeResult:
+    def __init__(self, *, scalar=None, mapping=None):
+        self._scalar = scalar
+        self._mapping = mapping
+
+    def scalar_one_or_none(self):
+        return self._scalar
+
+    def scalar_one(self):
+        return self._scalar
+
+    def mappings(self):
+        return self
+
+    def first(self):
+        return self._mapping
 
 
 class FakeTransaction:
@@ -16,62 +33,60 @@ class FakeTransaction:
         return False
 
 
-class FakeConnection:
-    def transaction(self):
-        return FakeTransaction()
-
+class FakeSession:
     def __init__(self):
         self.call_id = uuid4()
         self.property_id = uuid4()
         self.enquiry_id = uuid4()
-        self.fetchval_calls = []
-        self.fetchrow_calls = []
         self.execute_calls = []
 
-    async def fetchval(self, query, *args):
-        self.fetchval_calls.append((query, args))
-        return self.call_id
+    async def __aenter__(self):
+        return self
 
-    async def fetchrow(self, query, *args):
-        self.fetchrow_calls.append((query, args))
+    async def __aexit__(self, exc_type, exc, traceback):
+        return False
+
+    def begin(self):
+        return FakeTransaction()
+
+    async def execute(self, statement, params=None):
+        query = str(statement)
+        self.execute_calls.append((query, params or {}))
+        if "INSERT INTO voice.calls" in query:
+            return FakeResult(scalar=self.call_id)
         if "SELECT id, property_id" in query:
-            return {"id": self.call_id, "property_id": self.property_id}
+            return FakeResult(mapping={"id": self.call_id, "property_id": self.property_id})
         if "INSERT INTO voice.enquiries" in query:
-            return {"id": self.enquiry_id}
-        raise AssertionError(f"Unexpected fetchrow query: {query}")
-
-    async def execute(self, query, *args):
-        self.execute_calls.append((query, args))
-        return "UPDATE 1"
+            return FakeResult(scalar=self.enquiry_id)
+        return FakeResult()
 
 
-class FakePool:
+class FakeSessionFactory:
     def __init__(self):
-        self.connection = FakeConnection()
+        self.session = FakeSession()
 
-    @asynccontextmanager
-    async def acquire(self):
-        yield self.connection
+    def __call__(self):
+        return self.session
 
 
 @pytest.mark.asyncio
 async def test_start_call_is_property_scoped_and_returns_call_id():
-    pool = FakePool()
-    repository = CallPersistenceRepository(pool)
+    sessions = FakeSessionFactory()
+    repository = CallPersistenceRepository(sessions)
 
     result = await repository.start_call("CA-test", "k-hotels")
 
-    assert result == pool.connection.call_id
-    query, args = pool.connection.fetchval_calls[0]
+    assert result == sessions.session.call_id
+    query, params = sessions.session.execute_calls[0]
     assert "voice.properties" in query
     assert "ON CONFLICT (call_sid)" in query
-    assert args == ("CA-test", "k-hotels")
+    assert params == {"call_sid": "CA-test", "property_slug": "k-hotels"}
 
 
 @pytest.mark.asyncio
 async def test_complete_call_persists_enquiry_and_optional_handoff_atomically():
-    pool = FakePool()
-    repository = CallPersistenceRepository(pool)
+    sessions = FakeSessionFactory()
+    repository = CallPersistenceRepository(sessions)
     extraction = EnquiryExtraction(
         intent=EnquiryIntent.ACCOMMODATION,
         handoff_required=True,
@@ -88,25 +103,26 @@ async def test_complete_call_persists_enquiry_and_optional_handoff_atomically():
 
     result = await repository.complete_call("CA-test", extraction, handoff)
 
-    assert result == pool.connection.enquiry_id
-    assert len(pool.connection.fetchrow_calls) == 2
-    enquiry_query, enquiry_args = pool.connection.fetchrow_calls[1]
-    assert "INSERT INTO voice.enquiries" in enquiry_query
-    assert enquiry_args[-2:] == ("reservation_request", "reservation_requested")
-    assert any(
-        "INSERT INTO voice.handoff_cases" in query
-        for query, _ in pool.connection.execute_calls
+    assert result == sessions.session.enquiry_id
+    queries = [query for query, _ in sessions.session.execute_calls]
+    assert sum("SELECT id, property_id" in query for query in queries) == 1
+    assert any("INSERT INTO voice.enquiries" in query for query in queries)
+    assert any("INSERT INTO voice.handoff_cases" in query for query in queries)
+    enquiry_params = next(
+        params for query, params in sessions.session.execute_calls
+        if "INSERT INTO voice.enquiries" in query
     )
+    assert enquiry_params["outcome"] == "reservation_request"
+    assert enquiry_params["status"] == "reservation_requested"
 
 
 @pytest.mark.asyncio
 async def test_complete_call_without_extraction_only_closes_call():
-    pool = FakePool()
-    repository = CallPersistenceRepository(pool)
+    sessions = FakeSessionFactory()
+    repository = CallPersistenceRepository(sessions)
 
     result = await repository.complete_call("CA-test")
 
     assert result is None
-    assert len(pool.connection.fetchrow_calls) == 1
-    assert len(pool.connection.execute_calls) == 1
-    assert "status = 'completed'" in pool.connection.execute_calls[0][0]
+    assert len(sessions.session.execute_calls) == 2
+    assert "status = 'completed'" in sessions.session.execute_calls[1][0]
