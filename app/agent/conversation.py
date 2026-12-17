@@ -3,7 +3,6 @@ from typing import Any
 
 from app.knowledge.models import KnowledgeMatch
 
-
 SYSTEM_PROMPT = """You are the English-speaking telephone receptionist for K Hotels.
 
 Your job is to help callers naturally, understand what they need, and guide hotel
