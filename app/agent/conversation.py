@@ -1,5 +1,5 @@
-from typing import Any
 from collections.abc import AsyncIterator
+from typing import Any
 
 
 SYSTEM_PROMPT = """You are the English-speaking telephone receptionist for K Hotels.
