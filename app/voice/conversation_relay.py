@@ -93,6 +93,9 @@ async def handle_conversation_relay(
                 ]
             )
             del history[:-settings.voice_max_history_messages]
+            transcript_history.append(
+                {"role": "assistant", "content": "".join(response_parts)}
+            )
         except asyncio.CancelledError:
             if response_parts:
                 transcript_history.append(
