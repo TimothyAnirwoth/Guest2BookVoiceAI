@@ -1,8 +1,9 @@
 from collections.abc import AsyncIterator
 from typing import Any
 
-from app.core.config import Settings
 from groq import AsyncGroq
+
+from app.core.config import Settings
 
 
 SYSTEM_PROMPT = """You are the English-speaking telephone receptionist for K Hotels.
