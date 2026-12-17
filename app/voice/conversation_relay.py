@@ -80,7 +80,12 @@ async def handle_conversation_relay(
                 response_parts.append(pending)
                 pending = following
 
-            history.extend([{"role": "user", "content": transcript}, {"role": "assistant", "content": "".join(response_parts)}])
+            history.extend(
+                [
+                    {"role": "user", "content": transcript},
+                    {"role": "assistant", "content": "".join(response_parts)},
+                ]
+            )
             del history[:-settings.voice_max_history_messages]
         except asyncio.CancelledError:
             logger.info("Voice response cancelled", extra={"call_sid": call_sid})
@@ -90,7 +95,12 @@ async def handle_conversation_relay(
             await _send_text(
                 websocket, MODEL_FAILURE_REPLY, last=True, send_lock=send_lock
             )
-            history.extend([{"role": "user", "content": transcript}, {"role": "assistant", "content": MODEL_FAILURE_REPLY}])
+            history.extend(
+                [
+                    {"role": "user", "content": transcript},
+                    {"role": "assistant", "content": MODEL_FAILURE_REPLY},
+                ]
+            )
             del history[:-settings.voice_max_history_messages]
 
     try:
