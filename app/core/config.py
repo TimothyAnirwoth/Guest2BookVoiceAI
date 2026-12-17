@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -27,9 +27,8 @@ class Settings(BaseSettings):
     voice_temperature: float = Field(default=0.4, ge=0.0, le=1.0)
     voice_max_history_messages: int = Field(default=12, ge=2, le=40)
 
-    supabase_url: str | None = None
-    supabase_service_role_key: str | None = None
-    default_property_id: str | None = None
+    supabase_db_url: SecretStr | None = None
+    default_property_slug: str = "k-hotels"
     hotel_display_name: str = "K Hotels"
 
 

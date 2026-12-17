@@ -86,7 +86,8 @@ async def conversation_relay_socket(
             await websocket.close(code=1008, reason="Invalid Twilio signature.")
             return
 
+    persistence = getattr(websocket.app.state, "persistence", None)
     try:
-        await handle_conversation_relay(websocket, settings)
+        await handle_conversation_relay(websocket, settings, persistence)
     except WebSocketDisconnect:
         return

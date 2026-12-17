@@ -10,6 +10,7 @@ from app.core.config import Settings, get_settings
 from app.enquiries.extractor import GroqEnquiryExtractor
 from app.handoff.service import prepare_handoff
 from app.knowledge.repository import VerifiedKnowledgeRepository
+from app.persistence.calls import CallPersistenceRepository
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +57,7 @@ async def _send_text(
 async def handle_conversation_relay(
     websocket: WebSocket,
     settings: Settings | None = None,
+    persistence: CallPersistenceRepository | None = None,
 ) -> None:
     """Run one isolated, interruptible ConversationRelay conversation."""
     settings = settings or get_settings()
@@ -127,6 +129,14 @@ async def handle_conversation_relay(
             if event_type == "setup":
                 call_sid = event.get("callSid")
                 logger.info("ConversationRelay session started", extra={"call_sid": call_sid})
+                if call_sid and persistence is not None:
+                    try:
+                        await persistence.start_call(call_sid, settings.default_property_slug)
+                    except Exception:
+                        logger.exception(
+                            "Call start persistence failed",
+                            extra={"call_sid": call_sid},
+                        )
             elif event_type == "prompt":
                 transcript = str(event.get("voicePrompt", "")).strip()
                 if not transcript:
@@ -159,6 +169,9 @@ async def handle_conversation_relay(
                 await response_task
             except asyncio.CancelledError:
                 pass
+
+        outcome = None
+        handoff = None
         if transcript_history and settings.groq_api_key:
             extractor = GroqEnquiryExtractor(settings)
             try:
@@ -191,6 +204,15 @@ async def handle_conversation_relay(
                 )
             finally:
                 await extractor.aclose()
+
+        if call_sid and persistence is not None:
+            try:
+                await persistence.complete_call(call_sid, outcome, handoff)
+            except Exception:
+                logger.exception(
+                    "Call outcome persistence failed",
+                    extra={"call_sid": call_sid},
+                )
 
         await service.aclose()
         logger.info("ConversationRelay session ended", extra={"call_sid": call_sid})
