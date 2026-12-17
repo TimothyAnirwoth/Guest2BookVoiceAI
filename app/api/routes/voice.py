@@ -66,10 +66,9 @@ async def inbound_voice(
 @router.websocket("/ws/voice")
 async def conversation_relay_socket(
     websocket: WebSocket,
+    settings: Settings = Depends(get_settings),
 ) -> None:
     """Accept a signed Twilio ConversationRelay WebSocket session."""
-
-    settings = get_settings()
     if settings.twilio_webhook_validate:
         if not settings.twilio_auth_token:
             await websocket.close(code=1011, reason="Voice validation is not configured.")
@@ -88,6 +87,6 @@ async def conversation_relay_socket(
             return
 
     try:
-        await handle_conversation_relay(websocket)
+        await handle_conversation_relay(websocket, settings)
     except WebSocketDisconnect:
         return
