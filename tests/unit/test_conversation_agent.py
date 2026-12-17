@@ -1,6 +1,6 @@
 import pytest
 
-from app.agent.conversation import GroqConversationService, SYSTEM_PROMPT
+from app.agent.conversation import SYSTEM_PROMPT, GroqConversationService
 from app.core.config import Settings
 
 
