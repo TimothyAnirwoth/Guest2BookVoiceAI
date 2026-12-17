@@ -9,7 +9,6 @@ from app.voice.conversation_relay import build_conversation_relay_twiml
 
 def test_build_conversation_relay_twiml_uses_secure_websocket_url() -> None:
     twiml = build_conversation_relay_twiml("https://voice.example.test")
-
     assert 'url="wss://voice.example.test/ws/voice"' in twiml
     assert "en-US" in twiml
     assert "virtual assistant" in twiml
@@ -41,14 +40,16 @@ def test_inbound_voice_returns_conversation_relay_twiml() -> None:
     assert "wss://voice.example.test/ws/voice" in response.text
 
 
-def test_conversation_relay_socket_replies_to_prompt() -> None:
+def test_conversation_relay_socket_returns_fallback_without_groq_key() -> None:
     app.dependency_overrides[get_settings] = lambda: Settings(
         app_env="test",
         twilio_webhook_validate=False,
+        voice_max_history_messages=12,
     )
     try:
         with TestClient(app) as client:
             with client.websocket_connect("/ws/voice") as websocket:
+                websocket.send_text(json.dumps({"type": "setup", "callSid": "CA-test"}))
                 websocket.send_text(
                     json.dumps({"type": "prompt", "voicePrompt": "Do you have rooms?"})
                 )
@@ -58,4 +59,4 @@ def test_conversation_relay_socket_replies_to_prompt() -> None:
 
     assert response["type"] == "text"
     assert response["last"] is True
-    assert "hotel enquiries" in response["token"]
+    assert "trouble responding" in response["token"]
