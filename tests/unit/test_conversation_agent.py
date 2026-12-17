@@ -2,6 +2,7 @@ import pytest
 
 from app.agent.conversation import SYSTEM_PROMPT, GroqConversationService
 from app.core.config import Settings
+from app.knowledge.repository import VerifiedKnowledgeRepository
 
 
 class FakeChunk:
@@ -53,12 +54,16 @@ async def test_groq_service_streams_response_chunks() -> None:
         async for chunk in service.stream_reply(
             [{"role": "user", "content": "Hello"}],
             "Can I ask about a stay?",
+            VerifiedKnowledgeRepository().search("reservations phone number"),
         )
     ]
 
     assert chunks == ["Hello ", "there."]
     assert client.completions.kwargs["stream"] is True
     assert client.completions.kwargs["model"] == "openai/gpt-oss-20b"
+    system_message = client.completions.kwargs["messages"][0]["content"]
+    assert "+256 777 846 000" in system_message
+    assert "VERIFIED HOTEL KNOWLEDGE" in system_message
 
 
 @pytest.mark.asyncio
