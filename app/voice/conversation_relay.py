@@ -7,6 +7,7 @@ from twilio.twiml.voice_response import Connect, VoiceResponse
 
 from app.agent.conversation import GroqConversationService
 from app.core.config import Settings, get_settings
+from app.knowledge.repository import VerifiedKnowledgeRepository
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +61,7 @@ async def handle_conversation_relay(
 
     service = GroqConversationService(settings)
     history: list[dict[str, str]] = []
+    knowledge_repository = VerifiedKnowledgeRepository()
     send_lock = asyncio.Lock()
     response_task: asyncio.Task[None] | None = None
     call_sid: str | None = None
@@ -67,7 +69,8 @@ async def handle_conversation_relay(
     async def respond(transcript: str) -> None:
         response_parts: list[str] = []
         try:
-            stream = service.stream_reply(history, transcript)
+            knowledge = knowledge_repository.search(transcript)
+            stream = service.stream_reply(history, transcript, knowledge)
             pending = await anext(stream, None)
             if pending is None:
                 raise RuntimeError("The language model returned an empty response.")
