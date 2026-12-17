@@ -28,9 +28,7 @@ class VerifiedKnowledgeRepository:
         matches: list[KnowledgeMatch] = []
         for record in self._records:
             searchable = _tokens(
-                " ".join(
-                    [record.title, record.content, record.category, *record.keywords]
-                )
+                " ".join([record.title, record.category, *record.keywords])
             )
             overlap = query_tokens & searchable
             if not overlap:
