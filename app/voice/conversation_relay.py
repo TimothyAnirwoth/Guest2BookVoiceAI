@@ -7,6 +7,7 @@ from twilio.twiml.voice_response import Connect, VoiceResponse
 
 from app.agent.conversation import GroqConversationService
 from app.core.config import Settings, get_settings
+from app.enquiries.extractor import GroqEnquiryExtractor
 from app.knowledge.repository import VerifiedKnowledgeRepository
 
 logger = logging.getLogger(__name__)
@@ -145,5 +146,28 @@ async def handle_conversation_relay(
                 await response_task
             except asyncio.CancelledError:
                 pass
+        if history and settings.groq_api_key:
+            extractor = GroqEnquiryExtractor(settings)
+            try:
+                outcome = await extractor.extract(history)
+                logger.info(
+                    "Call outcome extracted",
+                    extra={
+                        "call_sid": call_sid,
+                        "intent": outcome.intent.value,
+                        "outcome": outcome.outcome,
+                        "missing_information": outcome.missing_information,
+                        "handoff_required": outcome.handoff_required,
+                        "confidence": outcome.confidence,
+                    },
+                )
+            except Exception:
+                logger.exception(
+                    "Post-call enquiry extraction failed",
+                    extra={"call_sid": call_sid},
+                )
+            finally:
+                await extractor.aclose()
+
         await service.aclose()
         logger.info("ConversationRelay session ended", extra={"call_sid": call_sid})
