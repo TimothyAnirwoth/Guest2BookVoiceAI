@@ -57,7 +57,10 @@ async def test_extractor_returns_validated_reservation_request() -> None:
         [
             {"role": "user", "content": "I'd like to reserve a room for two adults and a child."},
             {"role": "assistant", "content": "What dates would you like?"},
-            {"role": "user", "content": "January 10 to 12, under Jane Doe. Call me on +256700000000."},
+            {
+                "role": "user",
+                "content": "January 10 to 12, under Jane Doe. Call me on +256700000000.",
+            },
         ]
     )
 
