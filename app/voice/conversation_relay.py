@@ -63,6 +63,7 @@ async def handle_conversation_relay(
 
     service = GroqConversationService(settings)
     history: list[dict[str, str]] = []
+    transcript_history: list[dict[str, str]] = []
     knowledge_repository = VerifiedKnowledgeRepository()
     send_lock = asyncio.Lock()
     response_task: asyncio.Task[None] | None = None
@@ -93,6 +94,10 @@ async def handle_conversation_relay(
             )
             del history[:-settings.voice_max_history_messages]
         except asyncio.CancelledError:
+            if response_parts:
+                transcript_history.append(
+                    {"role": "assistant", "content": "".join(response_parts)}
+                )
             logger.info("Voice response cancelled", extra={"call_sid": call_sid})
             raise
         except Exception:
@@ -107,6 +112,9 @@ async def handle_conversation_relay(
                 ]
             )
             del history[:-settings.voice_max_history_messages]
+            transcript_history.append(
+                {"role": "assistant", "content": MODEL_FAILURE_REPLY}
+            )
 
     try:
         while True:
@@ -120,6 +128,7 @@ async def handle_conversation_relay(
                 transcript = str(event.get("voicePrompt", "")).strip()
                 if not transcript:
                     continue
+                transcript_history.append({"role": "user", "content": transcript})
                 if response_task and not response_task.done():
                     response_task.cancel()
                     try:
@@ -147,10 +156,10 @@ async def handle_conversation_relay(
                 await response_task
             except asyncio.CancelledError:
                 pass
-        if history and settings.groq_api_key:
+        if transcript_history and settings.groq_api_key:
             extractor = GroqEnquiryExtractor(settings)
             try:
-                outcome = await extractor.extract(history)
+                outcome = await extractor.extract(transcript_history)
                 handoff = prepare_handoff(outcome, call_sid)
                 logger.info(
                     "Call outcome extracted",
