@@ -96,7 +96,7 @@ app/
   knowledge/        # verified retrieval
   enquiries/        # qualification and request lifecycle
   handoff/          # staff escalation contract
-  persistence/      # Supabase repositories
+  persistence/      # SQLAlchemy repositories
   core/             # settings, logging, shared types
 tests/
   unit/
