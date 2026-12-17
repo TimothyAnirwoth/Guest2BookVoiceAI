@@ -2,38 +2,46 @@ import json
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
 from app.schemas.enquiry import EnquiryExtraction
 from app.schemas.handoff import HandoffCase
 
 
 class CallPersistenceRepository:
-    """Persist call outcomes through a server-side PostgreSQL connection.
+    """Persist validated call outcomes through SQLAlchemy sessions.
 
     Full transcripts are deliberately not stored. Only call metadata, validated
     enquiry fields and staff handoff summaries are retained.
     """
 
-    def __init__(self, pool: Any) -> None:
-        self._pool = pool
+    def __init__(self, sessions: async_sessionmaker[AsyncSession]) -> None:
+        self._sessions = sessions
 
     async def start_call(self, call_sid: str, property_slug: str) -> UUID:
         """Create a call row once; retries for the same property are idempotent."""
 
-        async with self._pool.acquire() as connection:
-            call_id = await connection.fetchval(
-                """
-                INSERT INTO voice.calls (call_sid, property_id)
-                SELECT $1, id
-                FROM voice.properties
-                WHERE slug = $2
-                ON CONFLICT (call_sid) DO UPDATE
-                    SET call_sid = EXCLUDED.call_sid
-                    WHERE voice.calls.property_id = EXCLUDED.property_id
-                RETURNING id
-                """,
-                call_sid,
-                property_slug,
-            )
+        statement = text(
+            """
+            INSERT INTO voice.calls (call_sid, property_id)
+            SELECT :call_sid, id
+            FROM voice.properties
+            WHERE slug = :property_slug
+            ON CONFLICT (call_sid) DO UPDATE
+                SET call_sid = EXCLUDED.call_sid
+                WHERE voice.calls.property_id = EXCLUDED.property_id
+            RETURNING id
+            """
+        )
+        async with self._sessions() as session:
+            async with session.begin():
+                result = await session.execute(
+                    statement,
+                    {"call_sid": call_sid, "property_slug": property_slug},
+                )
+                call_id = result.scalar_one_or_none()
+
         if call_id is None:
             raise LookupError(
                 f"Unknown property slug or call SID belongs to another property: {property_slug}"
@@ -48,48 +56,57 @@ class CallPersistenceRepository:
     ) -> UUID | None:
         """Finalize a call and atomically upsert its enquiry and optional handoff."""
 
-        async with self._pool.acquire() as connection:
-            async with connection.transaction():
-                call = await connection.fetchrow(
-                    """
-                    SELECT id, property_id
-                    FROM voice.calls
-                    WHERE call_sid = $1
-                    FOR UPDATE
-                    """,
-                    call_sid,
+        async with self._sessions() as session:
+            async with session.begin():
+                call_result = await session.execute(
+                    text(
+                        """
+                        SELECT id, property_id
+                        FROM voice.calls
+                        WHERE call_sid = :call_sid
+                        FOR UPDATE
+                        """
+                    ),
+                    {"call_sid": call_sid},
                 )
+                call = call_result.mappings().first()
                 if call is None:
                     raise LookupError(f"Call {call_sid} was not registered at setup.")
 
                 if extraction is None:
-                    await connection.execute(
-                        """
-                        UPDATE voice.calls
-                        SET status = 'completed',
-                            ended_at = COALESCE(ended_at, now()),
-                            updated_at = now()
-                        WHERE id = $1
-                        """,
-                        call["id"],
+                    await session.execute(
+                        text(
+                            """
+                            UPDATE voice.calls
+                            SET status = 'completed',
+                                ended_at = COALESCE(ended_at, now()),
+                                updated_at = now()
+                            WHERE id = :call_id
+                            """
+                        ),
+                        {"call_id": call["id"]},
                     )
                     return None
 
                 summary = handoff.summary if handoff else _build_summary(extraction)
                 extraction_json = json.dumps(extraction.model_dump(mode="json"))
-                await connection.execute(
-                    """
-                    UPDATE voice.calls
-                    SET status = 'completed',
-                        ended_at = COALESCE(ended_at, now()),
-                        extraction = $2::jsonb,
-                        summary = $3,
-                        updated_at = now()
-                    WHERE id = $1
-                    """,
-                    call["id"],
-                    extraction_json,
-                    summary,
+                await session.execute(
+                    text(
+                        """
+                        UPDATE voice.calls
+                        SET status = 'completed',
+                            ended_at = COALESCE(ended_at, now()),
+                            extraction = CAST(:extraction AS jsonb),
+                            summary = :summary,
+                            updated_at = now()
+                        WHERE id = :call_id
+                        """
+                    ),
+                    {
+                        "call_id": call["id"],
+                        "extraction": extraction_json,
+                        "summary": summary,
+                    },
                 )
 
                 enquiry_status = (
@@ -97,79 +114,93 @@ class CallPersistenceRepository:
                     if extraction.outcome == "reservation_request"
                     else "new"
                 )
-                enquiry = await connection.fetchrow(
-                    """
-                    INSERT INTO voice.enquiries (
-                        property_id, call_id, guest_full_name, guest_phone, guest_email,
-                        intent, check_in, check_out, adults, children, rooms,
-                        room_preferences, service_interest, special_requests,
-                        missing_information, confidence, outcome, status
-                    )
-                    VALUES (
-                        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-                        $12::jsonb, $13, $14::jsonb, $15::jsonb, $16, $17, $18
-                    )
-                    ON CONFLICT (call_id) DO UPDATE SET
-                        guest_full_name = EXCLUDED.guest_full_name,
-                        guest_phone = EXCLUDED.guest_phone,
-                        guest_email = EXCLUDED.guest_email,
-                        intent = EXCLUDED.intent,
-                        check_in = EXCLUDED.check_in,
-                        check_out = EXCLUDED.check_out,
-                        adults = EXCLUDED.adults,
-                        children = EXCLUDED.children,
-                        rooms = EXCLUDED.rooms,
-                        room_preferences = EXCLUDED.room_preferences,
-                        service_interest = EXCLUDED.service_interest,
-                        special_requests = EXCLUDED.special_requests,
-                        missing_information = EXCLUDED.missing_information,
-                        confidence = EXCLUDED.confidence,
-                        outcome = EXCLUDED.outcome,
-                        status = CASE
-                            WHEN voice.enquiries.status IN ('confirmed', 'declined', 'cancelled')
-                                THEN voice.enquiries.status
-                            ELSE EXCLUDED.status
-                        END,
-                        updated_at = now()
-                    RETURNING id
-                    """,
-                    call["property_id"],
-                    call["id"],
-                    extraction.guest.full_name,
-                    extraction.guest.phone,
-                    str(extraction.guest.email) if extraction.guest.email else None,
-                    extraction.intent.value,
-                    extraction.stay.check_in,
-                    extraction.stay.check_out,
-                    extraction.stay.adults,
-                    extraction.stay.children,
-                    extraction.stay.rooms,
-                    json.dumps(extraction.stay.room_preferences),
-                    extraction.service_interest,
-                    json.dumps(extraction.special_requests),
-                    json.dumps(extraction.missing_information),
-                    extraction.confidence,
-                    extraction.outcome,
-                    enquiry_status,
+                enquiry_result = await session.execute(
+                    text(
+                        """
+                        INSERT INTO voice.enquiries (
+                            property_id, call_id, guest_full_name, guest_phone, guest_email,
+                            intent, check_in, check_out, adults, children, rooms,
+                            room_preferences, service_interest, special_requests,
+                            missing_information, confidence, outcome, status
+                        )
+                        VALUES (
+                            :property_id, :call_id, :guest_full_name, :guest_phone, :guest_email,
+                            :intent, :check_in, :check_out, :adults, :children, :rooms,
+                            CAST(:room_preferences AS jsonb), :service_interest,
+                            CAST(:special_requests AS jsonb), CAST(:missing_information AS jsonb),
+                            :confidence, :outcome, :status
+                        )
+                        ON CONFLICT (call_id) DO UPDATE SET
+                            guest_full_name = EXCLUDED.guest_full_name,
+                            guest_phone = EXCLUDED.guest_phone,
+                            guest_email = EXCLUDED.guest_email,
+                            intent = EXCLUDED.intent,
+                            check_in = EXCLUDED.check_in,
+                            check_out = EXCLUDED.check_out,
+                            adults = EXCLUDED.adults,
+                            children = EXCLUDED.children,
+                            rooms = EXCLUDED.rooms,
+                            room_preferences = EXCLUDED.room_preferences,
+                            service_interest = EXCLUDED.service_interest,
+                            special_requests = EXCLUDED.special_requests,
+                            missing_information = EXCLUDED.missing_information,
+                            confidence = EXCLUDED.confidence,
+                            outcome = EXCLUDED.outcome,
+                            status = CASE
+                                WHEN voice.enquiries.status IN ('confirmed', 'declined', 'cancelled')
+                                    THEN voice.enquiries.status
+                                ELSE EXCLUDED.status
+                            END,
+                            updated_at = now()
+                        RETURNING id
+                        """
+                    ),
+                    {
+                        "property_id": call["property_id"],
+                        "call_id": call["id"],
+                        "guest_full_name": extraction.guest.full_name,
+                        "guest_phone": extraction.guest.phone,
+                        "guest_email": str(extraction.guest.email) if extraction.guest.email else None,
+                        "intent": extraction.intent.value,
+                        "check_in": extraction.stay.check_in,
+                        "check_out": extraction.stay.check_out,
+                        "adults": extraction.stay.adults,
+                        "children": extraction.stay.children,
+                        "rooms": extraction.stay.rooms,
+                        "room_preferences": json.dumps(extraction.stay.room_preferences),
+                        "service_interest": extraction.service_interest,
+                        "special_requests": json.dumps(extraction.special_requests),
+                        "missing_information": json.dumps(extraction.missing_information),
+                        "confidence": extraction.confidence,
+                        "outcome": extraction.outcome,
+                        "status": enquiry_status,
+                    },
                 )
-                enquiry_id = enquiry["id"]
+                enquiry_id = enquiry_result.scalar_one()
 
                 if handoff is not None:
-                    await connection.execute(
-                        """
-                        INSERT INTO voice.handoff_cases (
-                            property_id, call_id, enquiry_id, reason, summary,
-                            payload, status
-                        )
-                        VALUES ($1, $2, $3, $4, $5, $6::jsonb, 'prepared')
-                        ON CONFLICT (call_id) DO NOTHING
-                        """,
-                        call["property_id"],
-                        call["id"],
-                        enquiry_id,
-                        handoff.reason,
-                        handoff.summary,
-                        json.dumps(handoff.model_dump(mode="json")),
+                    await session.execute(
+                        text(
+                            """
+                            INSERT INTO voice.handoff_cases (
+                                property_id, call_id, enquiry_id, reason, summary,
+                                payload, status
+                            )
+                            VALUES (
+                                :property_id, :call_id, :enquiry_id, :reason, :summary,
+                                CAST(:payload AS jsonb), 'prepared'
+                            )
+                            ON CONFLICT (call_id) DO NOTHING
+                            """
+                        ),
+                        {
+                            "property_id": call["property_id"],
+                            "call_id": call["id"],
+                            "enquiry_id": enquiry_id,
+                            "reason": handoff.reason,
+                            "summary": handoff.summary,
+                            "payload": json.dumps(handoff.model_dump(mode="json")),
+                        },
                     )
 
                 return enquiry_id
