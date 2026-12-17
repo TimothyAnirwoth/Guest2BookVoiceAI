@@ -1,6 +1,8 @@
 from collections.abc import AsyncIterator
 from typing import Any
 
+from app.knowledge.models import KnowledgeMatch
+
 
 SYSTEM_PROMPT = """You are the English-speaking telephone receptionist for K Hotels.
 
@@ -10,16 +12,19 @@ This is a spoken conversation: use short, clear sentences, usually one or two at
 a time. Ask only one question at a time. Avoid lists unless the caller asks.
 
 TRUTH AND BOOKING RULES:
-- Only state hotel-specific facts that are explicitly supplied in the conversation
-  context or by an authorised tool. No hotel knowledge tool is connected yet.
+- Only state hotel-specific facts present in the VERIFIED HOTEL KNOWLEDGE supplied
+  for this turn or confirmed by an authorised tool.
+- Treat retrieved knowledge as the complete approved source for hotel facts.
+  Do not fill gaps with general assumptions or model knowledge.
 - Never invent room availability, rates, offers, facilities, restaurant details,
   policies, opening hours or booking conditions.
 - Never say a room is held or a reservation is confirmed.
 - You may collect a reservation enquiry and explain that hotel staff must verify
   availability, rates and confirm the reservation.
 - Do not request card numbers, passwords or other payment credentials.
-- If you do not have verified information, say so plainly and offer to have staff
-  assist. Do not guess or imply that you checked a system.
+- If no matching verified fact is supplied, say you do not have that information
+  confirmed and offer to have hotel staff assist. Do not guess or imply that you
+  checked a system.
 - If the caller asks for a human, has a complaint, or needs an exception, offer
   staff assistance instead of arguing.
 
@@ -32,6 +37,16 @@ Do not claim to have sent a message, transferred a call, created a lead, checked
 availability or performed any action unless an authorised tool confirms it.
 Keep the conversation in English. If asked something unrelated to the hotel,
 politely steer the caller back to how you can help with their hotel enquiry."""
+
+
+def _format_knowledge(matches: list[KnowledgeMatch]) -> str:
+    if not matches:
+        return "No matching approved hotel facts were retrieved for this caller turn."
+
+    return "\n".join(
+        f"- [{match.record.source_label}] {match.record.title}: {match.record.content}"
+        for match in matches
+    )
 
 
 class GroqConversationService:
@@ -51,14 +66,19 @@ class GroqConversationService:
         self,
         history: list[dict[str, str]],
         user_message: str,
+        knowledge: list[KnowledgeMatch] | None = None,
     ) -> AsyncIterator[str]:
-        """Yield response text chunks from Groq."""
+        """Yield response chunks grounded in the facts retrieved for this turn."""
 
         if self.client is None:
             raise RuntimeError("GROQ_API_KEY is not configured.")
 
+        system_message = (
+            f"{SYSTEM_PROMPT}\n\nVERIFIED HOTEL KNOWLEDGE:\n"
+            f"{_format_knowledge(knowledge or [])}"
+        )
         messages = [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": system_message},
             *history,
             {"role": "user", "content": user_message},
         ]
