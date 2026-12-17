@@ -18,7 +18,8 @@ def _external_webhook_url(request: Request, settings: Settings) -> str:
 
     if settings.twilio_voice_public_url:
         base = settings.twilio_voice_public_url.rstrip("/")
-        return f"{base}{request.url.path}"
+        query = f"?{request.url.query}" if request.url.query else ""
+        return f"{base}{request.url.path}{query}"
     return str(request.url)
 
 
@@ -59,7 +60,7 @@ async def inbound_voice(
     except ValueError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
-    return Response(content=twiml, media_type="application/xml")
+    return Response(content=twiml, media_type="text/xml")
 
 
 @router.websocket("/ws/voice")
